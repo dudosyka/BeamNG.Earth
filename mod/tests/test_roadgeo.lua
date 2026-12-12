@@ -79,6 +79,8 @@ local B = geodesy.newAnchor(LAT, LON)                                           
 car.x, car.y = A:geodeticToWorld(clat, clon, 0)
 
 local content = string.format([[{ v = 1, key = "%s", frame = { %.10f, %.10f }, h = "abc",
+  streetPhoto = { material = "bne_photo_1234567890abcdef1234",
+    texture = "/temp/beamngEarth/abc/bne_photo_1234567890abcdef1234.dds" },
   bldcol = { shape = "/s/rg_bldcol.cdae", pos = { -118, -118, 0 }, pivot = 20, relief = 30 },
   bld = { shape = "/s/rg_bld.cdae", pos = { -118, -118, 0 }, pivot = 20, relief = 30 },
   deck = { shape = "/s/rg_deck.cdae", pos = { -118, -118, 0 }, pivot = 12, relief = 2 },
@@ -124,6 +126,7 @@ do  -- the deck guard's grid (deckguard.lua scanSpan): this tile in, its neighbo
   local st, k = roads.deckGrid.at(gx + 1, gy)
   T.check(st == 'missing' and k == geotile.key(gx + 1, gy), 'deckGrid.at: its neighbour missing, by its key')
 end
+T.check(require('beamngEarth/satmat').refs('bne_photo_1234567890abcdef1234') == 1, 'photo bound at geo spawn')
 local bc = objsWith('rg_bldcol')
 T.check(#bc == 1 and #objsWith('rg_bld.') == 1 and #objsWith('rg_deck') == 1, 'its parts made once')
 T.check(objsWith('rg_deck')[1].fields.collisionType == 'None'
@@ -219,6 +222,7 @@ do
   local xf = geodesy.transformOf(pl.r, pl.t)
   local x, y, z = xf:apply(-118, -118, 0)
   local o = objsWith('rg_bldcol')[1]
+  T.check(require('beamngEarth/satmat').refs('bne_photo_1234567890abcdef1234') == 1, 'rebase keeps the same material')
   T.near(o.pos.x, x, 1e-9, 'bldcol re-placed: x')
   T.near(o.pos.y, y, 1e-9, 'bldcol re-placed: y')
   local qx, qy, qz, qw = xf:beamngQuat()

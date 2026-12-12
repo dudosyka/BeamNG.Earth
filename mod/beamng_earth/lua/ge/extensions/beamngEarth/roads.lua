@@ -432,7 +432,23 @@ local function slotMade(id, path, water)
   objSlot[id] = n
   slotLive[n] = (slotLive[n] or 0) + 1
 end
+-- Street photo materials follow the live TSStatic, including retired shapes waiting in deleteQ.
+-- Keep creation inside the existing governed building import. Only a road worker's own DDS can bind.
+M._photoRefs = {}
+function M._photoRef(photo)
+  if type(photo) ~= 'table' then return end
+  local name, path = photo.material, photo.texture
+  if type(name) ~= 'string' or not name:match('^bne_photo_%x+$') or #name ~= 30
+      or type(path) ~= 'string' or path:match('^/temp/beamngEarth/[%w_%-]+/([%w_]+)%.dds$') ~= name then return end
+  local sat = require('beamngEarth/satmat')
+  if sat.create(name, path, false, true) and sat.ref(name, path) then return name end
+end
+
 local function slotObjGone(id)
+  if M._photoRefs[id] then
+    require('beamngEarth/satmat').unref(M._photoRefs[id])
+    M._photoRefs[id] = nil
+  end
   local water = objectWater[id]
   if water then
     objectWater[id] = nil
@@ -1282,6 +1298,7 @@ function M.onGeoTile(msg, currentAnchor, a)
   end
   t.rowPivot = np > 0 and pivots / np or 0
   t.data = data
+  t.streetPhoto = data.streetPhoto
   protectWater(t, data, a)
   M.placeGeoTile(t, a)
   tiles[key] = t
@@ -1927,7 +1944,7 @@ function M.onTile(msg, currentAnchor, a)
     end
   end
   local road = type(data.road) == 'table' and data.road.shape and type(data.road.pos) == 'table' and data.road
-  tiles[key] = { anchor = msg.anchorId, objs = {}, queued = road and 0 or #data.chunks,
+  tiles[key] = { anchor = msg.anchorId, streetPhoto = data.streetPhoto, objs = {}, queued = road and 0 or #data.chunks,
     colliders = type(data.colliders) == 'table' and data.colliders or {}, slots = slots, at = now(), colWant = {} }
   if clifftalus.enabled then
     local parts = {}
@@ -3183,8 +3200,13 @@ function M.update(gov, currentAnchor, player, view, a, dtSim, dtReal)
       local isRoad = q.what == 'road' or q.what == 'wire' or q.renderOnly   -- render-only meshes
       -- the buildings' and sidewalks' lean meshes are a collision detail (server cdae collision_only): never drawn
       local collide = (M.DECK_PIECE_SET[q.what] or q.what == 'bldcol' or q.what == 'walkcol' or M.isRailCol(q.what) or q.what == 'buscol' or (M._cliffsOn and M.isCliffCollider(q.what))) and 'Collision Mesh' or not isRoad
+      local photo
+      if t.streetPhoto and q.what:match('^bld[234]?$') then photo = M._photoRef(t.streetPhoto) end
       local ok, id = pcall(createWalk, walk, staged and 'None' or collide, q.what:sub(1, 3) == 'bld',
         M.DECK_PIECE_SET[q.what])
+      if photo then
+        if ok and id then M._photoRefs[id] = photo else require('beamngEarth/satmat').unref(photo) end
+      end
       if ok then slotMade(id, walk.shape, (q.what == 'deck' or q.what == 'tunnel' or M.DECK_PIECE_SET[q.what]) and t.waterguard or nil) end
       if ok and q.what == 'puddle' and not M.puddlesShown then          -- (dry: drawn not at all, M.setPuddles)
         local o = scenetree.findObjectById(id)
@@ -3985,6 +4007,7 @@ end
 
 -- The level ended: its objects are gone with it.
 function M.reset()
+  M._photoRefs = {}  -- level teardown clears satmat in farfield.reset
   M._resetBuildings()
   M._contentObjs = {}
   M.swapCancel()            -- (a generation swap's tiles and parts go with the level)

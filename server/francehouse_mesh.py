@@ -305,7 +305,7 @@ def draw(m, spec, gmin, gmax, mats, lite=False, collision=False):
     roof_details(m, spec, top, mats)
 
 
-def prepared_parts(items, lite, with_lod, max_verts):
+def prepared_parts(items, lite, with_lod, max_verts, photos=None):
     """Keep the existing four native mesh slots; simplify houses before any drop.
 
     Other buildings' meshes are unchanged. The regional silhouette/materials
@@ -315,7 +315,7 @@ def prepared_parts(items, lite, with_lod, max_verts):
     import roads
     prepared = []
     for item in items:
-        high = b.build([item], lite)
+        high = b.build([item], lite, photos=photos)
         low = b.build([item], True) if not lite and (with_lod or item[0].fr_house) else None
         prepared.append([high, low])
     if lite:

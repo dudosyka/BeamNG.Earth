@@ -103,12 +103,12 @@ end
 -- Point material m at texture, with the asphalt layer where the tile has a road mask and world-locked UV1 (detail:
 -- the layer's grain is laid out on it), and without it otherwise (a pooled material moves between tiles); a v1.5
 -- Material for an sRGB texture or the road layer, else 1.0.
-local function setTexture(m, texture, detail)
+local function setTexture(m, texture, detail, knownSrgb)
   require('beamngEarth/texdbg').log('farTex', texture)
   m:setField('colorMap', 0, texture)
   local mask = M.maskOf(texture)
   local on = M.ASPHALT_LAYER and detail ~= false and mask ~= nil and FS:fileExists(mask)
-  local srgb = M.SRGB_V15 and M.isSrgb(texture)
+  local srgb = M.SRGB_V15 and (knownSrgb or M.isSrgb(texture))
   local v15 = tostring(m:getField('version', 0)) == '1.5'
   if not on and not srgb then
     if v15 then m:setField('version', 0, '1') ; m:setField('activeLayers', 0, '1') end
@@ -180,17 +180,17 @@ end
 -- A Material of that name left over from an earlier session (e.g. an extension reload) is adopted,
 -- pointed at our texture: its colorMap may name an older server session's file (anchor ids restart
 -- at 1 with every server, so names repeat), and tiles loaded from now on read the current field.
-function M.create(name, texture, detail)
+function M.create(name, texture, detail, knownSrgb)
   if mats[name] then return true end
   local m = scenetree.findObject(name)
   local fallback = false
   if m then
-    if texture and FS:fileExists(texture) then setTexture(m, texture, detail) end
+    if texture and FS:fileExists(texture) then setTexture(m, texture, detail, knownSrgb) end
   else
     m = createObject('Material')
     m:setField('mapTo', 0, name)
     if texture and FS:fileExists(texture) then
-      setTexture(m, texture, detail)
+      setTexture(m, texture, detail, knownSrgb)
     else
       warnOnce('tex:' .. tostring(texture), 'imagery texture missing: ' .. tostring(texture))
       m:setField('diffuseColor', 0, M.FALLBACK_COLOR)

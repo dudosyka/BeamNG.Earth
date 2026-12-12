@@ -1,5 +1,7 @@
 # BeamNG.Earth
 
+**Fork feature** — [Street photos on streamed buildings](docs/STREET_PHOTOS.md) includes setup, Russian demo locations and performance settings. The upstream release downloads below do not contain this feature.
+
 A 1:1 scale, streamed Earth for [BeamNG.drive](https://www.beamng.com/): drive anywhere on the
 planet on real elevation data and satellite imagery, with distance-based level of detail and the
 real curvature of the Earth.

@@ -1369,4 +1369,31 @@ do
   getPlayerVehicle = gpv0
 end
 
+-- Material lifetime follows each actual building, not the tile notification.
+do
+  roads.clear()
+  roads.enabled = true
+  gov.allow = nil
+  local sat = require('beamngEarth/satmat')
+  local name = 'bne_photo_0123456789abcdef0123'
+  local texture = '/temp/beamngEarth/20261211-030000-23de/' .. name .. '.dds'
+  local d = { chunks = {}, streetPhoto = { material = name, texture = texture },
+    bld = { shape = '/t/a.cdae', pos = { 0, 0, 0 } },
+    bld2 = { shape = '/t/b.cdae', pos = { 0, 0, 0 } },
+    bldcol = { shape = '/t/c.cdae', pos = { 0, 0, 0 } } }
+  T.check(not roads._photoRef({ material = name, texture = '/wrong.dds' }), 'reject a foreign texture')
+  T.check(roads.onTile({ anchorId = 2, key = '8_8', data = d, n = 0 }, 2), 'photo tile accepted')
+  T.check(not sat.exists(name), 'no material before governed spawn')
+  roads.update(gov, 2)
+  local mat = scenetree.findObject(name)
+  T.check(mat and mat.fields.baseColorMap == texture and mat.fields.version == '1.5', 'photo DDS on PBR material')
+  T.check(sat.refs(name) == 2, 'two drawn meshes share the atlas, collision takes no ref')
+  roads.onDrop({ anchorId = 2, key = '8_8' })
+  T.check(sat.refs(name) == 2, 'queued deletes keep their texture')
+  roads.update(gov, 2)
+  T.check(sat.refs(name) == 0, 'last delete releases the texture')
+  while sat.hasDeletes() do sat.deleteNext() end
+  T.check(not sat.exists(name), 'governor can reclaim the atlas')
+end
+
 T.done('test_roads')

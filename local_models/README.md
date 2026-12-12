@@ -41,3 +41,8 @@ CC BY 4.0) and tag the OpenStreetMap object it stands for with `3dmr=<the model'
 player then gets it where it stands, downloaded when they first drive near it. 3dmr.eu's guide asks for
 metres and the model's front towards the south; the server also turns it to match the OpenStreetMap
 building's outline.
+
+## Building from photos
+
+[Photo buildings](../docs/PHOTO_BUILDINGS.md) explains how to turn a local panorama, facade photo or roof image
+and a building outline into a textured GLB with the experimental offline converter.

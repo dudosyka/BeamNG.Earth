@@ -1661,7 +1661,7 @@ WIN_OUT_M = 0.03            # m the window stands proud of its wall
 _WALL_CONSTS = None
 
 
-def _walls(m, spec, ring, z0, z_eave, mat_idx, lite=False, hole=False):
+def _walls(m, spec, ring, z0, z_eave, mat_idx, lite=False, hole=False, photos=None):
     """Each wall of the ring, floor by floor: one band of the window sheet, a whole number of bays; a plain wall with
     sash windows laid over it for a plain tileable material (spec.wall; a big box's storefront band); a plain plinth
     under the floors on a slope; a shopfront ground floor; the good bays only where a band has some; the front door's
@@ -1698,6 +1698,8 @@ def _walls(m, spec, ring, z0, z_eave, mat_idx, lite=False, hole=False):
         [-1] if hole else [int(e) for e in (spec.street or ())],    # (a shop's ground floor on its street walls: doors())
         LOBBY_BAND if lobby else None)
     if len(mid):
+        if photos is not None:
+            photos.apply(spec, z_eave, P, UV, mid, mats, len(MATERIALS))
         m.quads(P, UV, mid, mats)
 
 
@@ -2738,7 +2740,7 @@ def _concat(meshes):
 
 
 @profile_step('Building mesh assembly')
-def build_parts(specs_and_ground, lite=False, max_verts=MAX_MESH_VERTS, with_lod=False):
+def build_parts(specs_and_ground, lite=False, max_verts=MAX_MESH_VERTS, with_lod=False, photos=None):
     """build() split into meshes of at most max_verts vertices each (whole buildings per mesh): a list, [] if empty.
     Each building is built once (build draws them one by one) and the meshes joined. with_lod: each mesh carries the
     lite mesh of its buildings as a 7th element (write: the shape's coarse detail). A building too big for one
@@ -2749,7 +2751,7 @@ def build_parts(specs_and_ground, lite=False, max_verts=MAX_MESH_VERTS, with_lod
     prepared = None
     if any(item[0].fr_house for item in specs_and_ground) and max_verts == MAX_MESH_VERTS:
         import francehouse_mesh
-        prepared = francehouse_mesh.prepared_parts(specs_and_ground, lite, with_lod, max_verts)
+        prepared = francehouse_mesh.prepared_parts(specs_and_ground, lite, with_lod, max_verts, photos)
 
     def flush():
         if cur:
@@ -2757,7 +2759,7 @@ def build_parts(specs_and_ground, lite=False, max_verts=MAX_MESH_VERTS, with_lod
             parts.append(mesh + (_concat(cur_lite) if cur_lite else None,) if with_lod and not lite else mesh)
 
     for i, item in enumerate(specs_and_ground):
-        one = prepared[i][0] if prepared is not None else build([item], lite)
+        one = prepared[i][0] if prepared is not None else build([item], lite, photos=photos)
         if one is None:
             continue
         if cur and n + len(one[0]) > max_verts:
@@ -3025,7 +3027,7 @@ GARAGE_DRIVE_W = 6.5        # m: a garage entrance's two lanes
 GARAGE_DRIVE_MAX_M = 25.0   # m from the outline to a road's edge at most
 
 
-def build(specs_and_ground, lite=False):
+def build(specs_and_ground, lite=False, photos=None):
     """The tile's mesh from [(Spec, ground z min, ground z max)] with rings in the tile's local frame:
     (positions, uvs, tris, tri material indices, MATERIALS) or None if empty. lite (far tiles): no
     cornices, whole walls instead of one quad per bay."""
@@ -3059,7 +3061,7 @@ def build(specs_and_ground, lite=False):
             continue
         z0 = gmin - (SKIRT_LITE_M if lite else SKIRT_M) if mh <= 0.5 else base_z(spec, gmin, gmax) + mh
         z_eave = base_z(spec, gmin, gmax) + mh + spec.height
-        _walls(m, spec, ring, z0, z_eave, mat_idx, lite)
+        _walls(m, spec, ring, z0, z_eave, mat_idx, lite, photos=photos)
         for hole in (spec.holes or ()):               # (a courtyard's walls, facing the yard: the hole clockwise)
             _walls(m, spec, hole, z0, z_eave, mat_idx, lite, hole=True)
         if mh > 0.5:                                  # a part standing on another / over a street: its underside
@@ -7000,9 +7002,10 @@ def road_tile(
     vfs_dir=None,
     entries=None,
     radii=None,
+    nearby_rings=(),
 ):
     """The buildings of road tile (tx, ty) (roads.TILE squares of the anchor frame): ((mesh, collider boxes,
-    collision mesh), [b3dmr entries]). The first element is None without any procedural buildings. md:
+    collision mesh[, street photo atlas]), [b3dmr entries]). The first element is None without any procedural buildings. md:
     mapdata.MapData; ground(lat, lon): the physics ground without the road lift. lines (the road centrelines,
     roads.build_tile) and props (its prop rows): the houses' front doors are added to props, after custom's
     models (if any) have suppressed the footprints under them (_suppress_under_models) - a door on a stub
@@ -7028,12 +7031,29 @@ def road_tile(
         items = _suppress_under_models(items, radii, x0, y0)
     if props is not None and lines:
         props.extend(doors(items, lines, x0, y0))
-    meshes = build_parts(items, with_lod=True)
-    bld = (
-        (meshes, collider_boxes(items, x0, y0), collision_mesh(items))
-        if meshes
-        else None
-    )
+    meshes, atlas = None, None
+    if out_dir and vfs_dir and items:
+        import streetphotos
+        try:
+            photos = streetphotos.prepare(os.path.dirname(out_dir), frame, (x0, y0, x1, y1), items, nearby_rings)
+            if photos is not None:
+                meshes = build_parts(items, with_lod=True, photos=photos)
+                if photos.used:
+                    atlas = photos.save(out_dir, vfs_dir)
+                    meshes = [mesh[:4] + (mesh[4] + (atlas["material"],),) + mesh[5:] for mesh in meshes]
+        except Exception:
+            import logging
+            import revisit
+            revisit.fault()
+            logging.getLogger("earthd.buildings").warning("Using stock walls", exc_info=True)
+            meshes, atlas = None, None
+    if meshes is None:
+        meshes = build_parts(items, with_lod=True)
+    if not meshes:
+        return None, entries
+    bld = (meshes, collider_boxes(items, x0, y0), collision_mesh(items))
+    if atlas:
+        bld += (atlas,)
     return bld, entries
 
 

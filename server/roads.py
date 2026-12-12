@@ -17873,6 +17873,8 @@ def write_tile(out_dir, vfs_dir, aid, tx, ty, chunks, walks=None, road_mesh=None
     if bld is not None:             # buildings.road_tile: the tile's buildings, colliding ("bld")
         import buildings
         x0, y0, _, _ = tile_bbox(tx, ty)
+        if len(bld) > 3:
+            data["streetPhoto"] = bld[3]
         meshes = bld[0] if isinstance(bld[0], list) else [bld[0]]
         for k, mesh in enumerate(meshes[:BLD_PARTS_MAX]):   # under the engine's 16-bit index limit each
             what = "bld" if k == 0 else f"bld{k + 1}"
